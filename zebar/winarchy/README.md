@@ -41,6 +41,9 @@ A coffee icon sits immediately left of the centered clock without moving it.
 While Awake is on it is always visible; while off it only fades in when the
 pointer is over the bar (or when keyboard-focused) and hides again as soon as
 the pointer leaves. Off uses the muted color; on uses normal foreground.
+Because WebView2 can miss the leave event when the cursor exits the bar
+quickly, the bar also checks the native cursor position every 250 ms while
+hovered and hides the off icons once the cursor is outside the bar window.
 Clicking switches PowerToys Awake between passive and indefinite mode. Screen,
 timer and other PowerToys settings are preserved. Enable Awake in PowerToys
 Settings first; the button is disabled when its settings or process are missing.

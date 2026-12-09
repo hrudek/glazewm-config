@@ -1,11 +1,34 @@
 // CSS :hover can stick in the bar's WebView when native windows steal the
 // pointer, so bar hover is tracked from real pointer movement instead.
-export function trackBarHover(body = document.body) {
+// WebView2 can also miss the leave event entirely when the cursor exits the
+// unfocused bar quickly, so while hovered the native cursor is polled too.
+export function trackBarHover({
+  body = document.body, pointerInside = null, pollInterval = 250,
+} = {}) {
   const doc = body.ownerDocument;
   const view = doc.defaultView;
-  const enter = () => body.classList.add('is-bar-hovered');
+  let timer = null;
+  let checking = false;
+  async function check() {
+    if (checking) return;
+    checking = true;
+    try {
+      if (timer !== null && !await pointerInside()) leave();
+    } catch (error) {
+      // Native position is a fallback only; DOM events still drive hover.
+      console.warn('Bar hover check failed:', error);
+    } finally {
+      checking = false;
+    }
+  }
+  const enter = () => {
+    body.classList.add('is-bar-hovered');
+    if (pointerInside && timer === null) timer = view.setInterval(check, pollInterval);
+  };
   const leave = () => {
     body.classList.remove('is-bar-hovered');
+    if (timer !== null) view.clearInterval(timer);
+    timer = null;
     if (doc.activeElement?.classList?.contains('status--indicator')) doc.activeElement.blur();
   };
   const onMouseOut = event => { if (!event.relatedTarget) leave(); };
@@ -15,6 +38,8 @@ export function trackBarHover(body = document.body) {
   doc.addEventListener('mouseout', onMouseOut);
   view.addEventListener('blur', leave);
   function close() {
+    if (timer !== null) view.clearInterval(timer);
+    timer = null;
     doc.removeEventListener('pointerover', enter);
     doc.removeEventListener('pointermove', enter);
     doc.documentElement.removeEventListener('pointerleave', leave);

@@ -296,6 +296,13 @@ const mocks = `
     ];
   }
   export async function currentMonitor() { return (await availableMonitors())[0]; }
+  export async function cursorPosition() { return window.__test.cursor ?? { x: 20, y: 14 }; }
+  export function currentWidget() {
+    return { tauriWindow: {
+      outerPosition: async () => ({ x: 0, y: 0 }),
+      outerSize: async () => ({ width: innerWidth, height: innerHeight }),
+    } };
+  }
 `;
 
 const controllerMock = `
@@ -545,6 +552,12 @@ test('real Edge renders bar and all popup controls using mocked native APIs', { 
       const stuck = await snapshot();
       assert.equal(stuck.opacity, '0', 'Losing the pointer without a leave event still hides disabled icons');
       assert.equal(await evaluate('document.activeElement.id'), '', 'Leaving the bar drops toggle focus');
+      await client.call('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 30, y: 14 });
+      assert.equal((await snapshot()).opacity, '1');
+      await evaluate(`window.__test.cursor = { x: 30, y: 400 };
+        new Promise(resolve => setTimeout(resolve, 400));`);
+      assert.equal((await snapshot()).opacity, '0', 'Native cursor check hides icons when no leave event arrives');
+      await evaluate('delete window.__test.cursor');
       await evaluate(`window.__test.failAwake = true; document.getElementById('awake-trigger').click();
         new Promise(resolve => setTimeout(resolve, 30));`);
       assert.equal((await snapshot()).pressed, 'false');

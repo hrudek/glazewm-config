@@ -1,4 +1,5 @@
 import * as zebar from 'https://esm.sh/zebar@3.3.1';
+import { cursorPosition } from 'https://esm.sh/@tauri-apps/api@2.0.2/window';
 import { networkConnection } from '../shared/network-model.mjs';
 import { batteryIndicator, queryPowerStatus } from '../shared/battery-model.mjs';
 import { createIcon, createBatteryIcon } from '../shared/icons.mjs';
@@ -54,7 +55,16 @@ function reportPopupError(error) {
   popupErrorEl.hidden = false;
 }
 popupErrorEl.addEventListener('click', () => { popupErrorEl.hidden = true; });
-trackBarHover();
+const barWindow = zebar.currentWidget().tauriWindow;
+trackBarHover({
+  pointerInside: async () => {
+    const [cursor, position, size] = await Promise.all([
+      cursorPosition(), barWindow.outerPosition(), barWindow.outerSize(),
+    ]);
+    return cursor.x >= position.x && cursor.x < position.x + size.width
+      && cursor.y >= position.y && cursor.y < position.y + size.height;
+  },
+});
 // Status polls are served by persistent PowerShell hosts instead of one new
 // process per poll. Toggles remain one-shot zebar.shellExec actions.
 const statusHosts = [statusHost, networkHost, bluetoothHost].map(spec => startStatusHost(spec, createNativePowerShellHost));
