@@ -1,6 +1,6 @@
 // Windows has no public DND setter. These Quiet Hours COM interface IDs/slots
 // are documented at https://gist.github.com/riverar/085d98ffb1343e92225a10817109b2e3.
-const dndNative = `
+export const dndNative = `
 using System;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -80,6 +80,10 @@ public static class WinarchyDnd {
   }
 }`;
 
+// Runs after WinarchyDnd is loaded; shared with the persistent status host.
+export const dndResultScript = `$profile = if ($dndAction -eq 'toggle') { [WinarchyDnd]::Toggle() } else { [WinarchyDnd]::Status() }
+[pscustomobject]@{ available = $true; enabled = $profile -ne 'Microsoft.QuietHoursProfile.Unrestricted'; profile = $profile } | ConvertTo-Json -Compress`;
+
 function dndArgs(action) {
   return ['-NoProfile', '-NonInteractive', '-Command', `
 $ErrorActionPreference = 'Stop'
@@ -87,8 +91,7 @@ $dndAction = '${action}'
 Add-Type -TypeDefinition @'
 ${dndNative.trim()}
 '@
-$profile = if ($dndAction -eq 'toggle') { [WinarchyDnd]::Toggle() } else { [WinarchyDnd]::Status() }
-[pscustomobject]@{ available = $true; enabled = $profile -ne 'Microsoft.QuietHoursProfile.Unrestricted'; profile = $profile } | ConvertTo-Json -Compress
+${dndResultScript}
 `.trim()];
 }
 

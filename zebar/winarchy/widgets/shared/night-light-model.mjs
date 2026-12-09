@@ -172,6 +172,10 @@ public static class WinarchyNightLight {
   }
 }`;
 
+// Runs after WinarchyNightLight is loaded; shared with the persistent status host.
+export const nightLightResultScript = `$state = if ($nightLightAction -eq 'toggle') { [WinarchyNightLight]::Toggle() } else { [WinarchyNightLight]::Status() }
+$state | ConvertTo-Json -Compress`;
+
 function nightLightArgs(action) {
   return ['-NoProfile', '-NonInteractive', '-Command', `
 $ErrorActionPreference = 'Stop'
@@ -179,8 +183,7 @@ $nightLightAction = '${action}'
 Add-Type -TypeDefinition @'
 ${nightLightNative.trim()}
 '@
-$state = if ($nightLightAction -eq 'toggle') { [WinarchyNightLight]::Toggle() } else { [WinarchyNightLight]::Status() }
-$state | ConvertTo-Json -Compress
+${nightLightResultScript}
 `.trim()];
 }
 export const nightLightStatusArgs = nightLightArgs('status');

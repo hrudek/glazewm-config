@@ -139,13 +139,16 @@ public static class BluetoothMenu {
 }
 ${bluetoothAudioSource}`;
 
-const script = `$ErrorActionPreference = 'Stop'; [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new(); Add-Type -AssemblyName System.Runtime.WindowsRuntime; $refs = @('System.dll', 'System.Core.dll', 'System.Windows.Forms.dll', 'System.Runtime.WindowsRuntime.dll', 'System.Runtime.InteropServices.WindowsRuntime.dll', 'System.ObjectModel.dll', "$env:windir\\Microsoft.NET\\Framework64\\v4.0.30319\\System.Runtime.dll") + @(Get-ChildItem "$env:windir\\System32\\WinMetadata\\*.winmd" | ForEach-Object FullName); $compiler = [Microsoft.CSharp.CSharpCodeProvider]::new(); $parameters = [System.CodeDom.Compiler.CompilerParameters]::new(); $parameters.GenerateInMemory = $true; foreach ($ref in $refs) { [void]$parameters.ReferencedAssemblies.Add($ref) }; $compiled = $compiler.CompileAssemblyFromSource($parameters, '${source}'); if ($compiled.Errors.HasErrors) { throw ($compiled.Errors | Out-String) }; try { __ACTION__ } catch { [Console]::Error.WriteLine($_.Exception.GetBaseException().Message); exit 1 }`;
+// Compiles BluetoothMenu; shared with the persistent Bluetooth status host.
+export const bluetoothCompileScript = `$ErrorActionPreference = 'Stop'; [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new(); Add-Type -AssemblyName System.Runtime.WindowsRuntime; $refs = @('System.dll', 'System.Core.dll', 'System.Windows.Forms.dll', 'System.Runtime.WindowsRuntime.dll', 'System.Runtime.InteropServices.WindowsRuntime.dll', 'System.ObjectModel.dll', "$env:windir\\Microsoft.NET\\Framework64\\v4.0.30319\\System.Runtime.dll") + @(Get-ChildItem "$env:windir\\System32\\WinMetadata\\*.winmd" | ForEach-Object FullName); $compiler = [Microsoft.CSharp.CSharpCodeProvider]::new(); $parameters = [System.CodeDom.Compiler.CompilerParameters]::new(); $parameters.GenerateInMemory = $true; foreach ($ref in $refs) { [void]$parameters.ReferencedAssemblies.Add($ref) }; $compiled = $compiler.CompileAssemblyFromSource($parameters, '${source}'); if ($compiled.Errors.HasErrors) { throw ($compiled.Errors | Out-String) }`;
+const script = `${bluetoothCompileScript}; try { __ACTION__ } catch { [Console]::Error.WriteLine($_.Exception.GetBaseException().Message); exit 1 }`;
 const actions = {
   status: '[BluetoothMenu]::Read($false).GetAwaiter().GetResult() | ConvertTo-Json -Depth 5 -Compress',
   scan: '[BluetoothMenu]::Read($true).GetAwaiter().GetResult() | ConvertTo-Json -Depth 5 -Compress',
   on: '[BluetoothMenu]::Power($true).GetAwaiter().GetResult()',
   off: '[BluetoothMenu]::Power($false).GetAwaiter().GetResult()',
 };
+export const bluetoothStatusScript = actions.status;
 const prefix = ['-NoProfile', '-NonInteractive', '-Command'];
 const escape = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 function actionCommand(action, hex = '') {

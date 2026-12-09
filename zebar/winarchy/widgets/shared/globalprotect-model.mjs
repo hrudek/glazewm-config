@@ -1,13 +1,8 @@
 // Tested with the official Windows GlobalProtect 6.3 client. No credentials,
 // adapter manipulation, private service protocol or coordinate-based clicks.
-const script = String.raw`$ErrorActionPreference = 'Stop'
-$ProgressPreference = 'SilentlyContinue'
-[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new()
-$action = '__ACTION__'
-try {
-  $app = Join-Path $env:ProgramFiles 'Palo Alto Networks\GlobalProtect\PanGPA.exe'
-  if ($action -eq 'status') {
-    $adapters = @([System.Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces() | Where-Object { $_.Description -match 'PANGP|GlobalProtect' })
+// Shared with the persistent network status host, which must not call exit.
+export const globalProtectAppScript = String.raw`$app = Join-Path $env:ProgramFiles 'Palo Alto Networks\GlobalProtect\PanGPA.exe'`;
+export const globalProtectStatusScript = String.raw`    $adapters = @([System.Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces() | Where-Object { $_.Description -match 'PANGP|GlobalProtect' })
     $active = @($adapters | Where-Object {
       $_.OperationalStatus -eq [System.Net.NetworkInformation.OperationalStatus]::Up -and
       @($_.GetIPProperties().UnicastAddresses | Where-Object {
@@ -15,7 +10,15 @@ try {
         $_.Address.ToString() -notmatch '^(169\.254\.|0\.)'
       }).Count -gt 0
     })
-    [pscustomobject]@{ available = (Test-Path -LiteralPath $app); connected = ($active.Count -gt 0) } | ConvertTo-Json -Compress
+    [pscustomobject]@{ available = (Test-Path -LiteralPath $app); connected = ($active.Count -gt 0) } | ConvertTo-Json -Compress`;
+const script = String.raw`$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new()
+$action = '__ACTION__'
+try {
+  ${globalProtectAppScript}
+  if ($action -eq 'status') {
+${globalProtectStatusScript}
     exit 0
   }
   if (!(Test-Path -LiteralPath $app)) { throw 'GlobalProtect is not installed in its standard location.' }
