@@ -125,6 +125,7 @@ function nativeFixture({ earlyExit = false } = {}) {
       }
       return 123;
     }
+    if (command === 'shell_write') return;
     assert.equal(command, 'shell_kill');
     assert.deepEqual(args, { pid: 123 });
     if (killError) throw killError;
@@ -165,6 +166,14 @@ test('native query kill releases listeners without requiring an exit event', asy
   assert.equal(env.subscriptions, 1);
   await process.kill();
   assert.equal(env.subscriptions, 0);
+});
+
+test('native persistent processes write stdin with the pid the Rust command requires', async () => {
+  const env = nativeFixture();
+  const process = await spawnShellQuery(env.invoke, env.listen, 'powershell.exe', ['host']);
+  await process.write('1 awake\n');
+  assert.deepEqual(env.calls.at(-1), ['shell_write', { pid: 123, buffer: '1 awake\n' }]);
+  await process.kill();
 });
 
 test('failed native query kill retains its listener until actual exit', async () => {

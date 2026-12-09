@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import vm from 'node:vm';
 import { powerStatusArgs } from '../widgets/shared/battery-model.mjs';
+import { statusHost } from '../widgets/shared/status-hosts.mjs';
 import { calendarDays, dateKey, popupPlacement, popupSizes, shiftMonth } from '../widgets/shared/popup-model.mjs';
 import { attachPopupSizing } from '../widgets/shared/popup-sizing.mjs';
 import { outsideClickArgs, outsideClickArgsRegex, createOutsideClickWatcher, spawnOutsideClickProcess } from '../widgets/shared/popup-dismissal.mjs';
@@ -34,13 +35,16 @@ test('popup owns only active control privileges while the bar stays undocked', a
   assert.equal(bar.presets[0].height, '28px');
   assert.equal(bar.presets[0].dockToEdge.enabled, false);
   assert.deepEqual(bar.presets[0].monitorSelection, { type: 'all' });
-  const powerStatus = bar.privileges.shellCommands.find(permission =>
-    new RegExp(permission.argsRegex).test(powerStatusArgs.join(' ')));
-  assert(powerStatus, 'The bar must be allowed to read power status.');
+  // Power status is read through the persistent status host, not a new process per poll.
+  assert(statusHost.queries.some(query => query.name === 'power' && query.args === powerStatusArgs));
+  assert(!bar.privileges.shellCommands.some(permission =>
+    new RegExp(permission.argsRegex).test(powerStatusArgs.join(' '))));
+  const powerStatus = bar.privileges.shellCommands.find(permission => permission.argsRegex === statusHost.permission.argsRegex);
+  assert(powerStatus, 'The bar must be allowed to start its status host.');
   assert.equal(powerStatus.program, 'powershell.exe');
   const allowed = new RegExp(powerStatus.argsRegex);
-  assert(allowed.test(powerStatusArgs.join(' ')));
-  assert(!allowed.test(`${powerStatusArgs.join(' ')}; shutdown /s /t 0`));
+  assert(allowed.test(statusHost.args.join(' ')));
+  assert(!allowed.test(`${statusHost.args.join(' ')}; shutdown /s /t 0`));
   assert(!allowed.test('-Command Get-Process'));
   assert(bar.includeFiles.includes('widgets/shared/**'));
   assert(popup.includeFiles.includes('widgets/popup/**'));

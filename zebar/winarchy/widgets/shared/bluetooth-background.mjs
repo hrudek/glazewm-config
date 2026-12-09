@@ -1,11 +1,8 @@
-import { bluetoothArgs, bluetoothCacheKey, cacheBluetoothSnapshot, executeBluetooth } from './bluetooth-model.mjs';
+import { bluetoothCacheKey, cacheBluetoothSnapshot, executeBluetooth } from './bluetooth-model.mjs';
 import { withPollingLease, releasePollingLease } from './snapshot-cache.mjs';
 
-// Status only: discovery, pairing and radio changes remain popup-only.
-export const bluetoothBackgroundPermission = {
-  program: 'powershell.exe',
-  argsRegex: '^' + bluetoothArgs('status').join(' ').replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$',
-};
+// Status only: discovery, pairing and radio changes remain popup-only. The bar
+// passes its persistent Bluetooth status host as exec (see status-hosts.mjs).
 
 export function startBluetoothBackground(exec, { storage, locks = globalThis.navigator?.locks, interval = 30000, now = Date.now, schedule = setInterval, cancel = clearInterval, warn = console.warn } = {}) {
   if (storage === undefined) {

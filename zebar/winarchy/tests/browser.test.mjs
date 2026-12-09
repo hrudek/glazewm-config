@@ -90,6 +90,16 @@ const mocks = `
   }
   let nextPid = 1000;
   const queryProcesses = new Map();
+  // Fake one-shot commands that select the matching mock below for each host query.
+  const hostQueries = {
+    awake: "$awakeAction = 'status'",
+    dnd: "$dndAction = 'status'",
+    'night-light': "$nightLightAction = 'status'",
+    power: '[System.Windows.Forms.SystemInformation]::PowerStatus',
+    'network-stats': '$nic.GetIPv4Statistics()',
+    globalprotect: "GlobalProtectButton $action = 'status'",
+    bluetooth: 'class BluetoothMenu [BluetoothMenu]::Read($false)',
+  };
   const shellListeners = new Set();
   export async function listen(name, callback) {
     if (name !== 'shell-emit') throw new Error('Unexpected native event: ' + name);
@@ -108,6 +118,11 @@ const mocks = `
       return child.processId;
     }
     const { pid } = parameters;
+    if (command === 'shell_write') {
+      const host = queryProcesses.get(pid);
+      if (!host?.write) throw new Error('Unexpected stdin write to process ' + pid);
+      return host.write(parameters.buffer);
+    }
     if (command !== 'shell_kill') throw new Error('Unexpected native command: ' + command);
     const process = queryProcesses.get(pid);
     if (!process) throw new Error('Unknown process ID');
@@ -128,6 +143,35 @@ const mocks = `
         },
       };
       queryProcesses.set(pid, process);
+      const result = {
+        processId: pid,
+        onStdout: callback => { handlers.stdout = callback; },
+        onStderr: callback => { handlers.stderr = callback; },
+        onExit: callback => { handlers.exit = callback; },
+      };
+      if (args[3]?.includes('$winarchyQueries')) {
+        // Persistent status host: answer stdin requests with the one-shot mocks below.
+        window.__test.hostSpawns = (window.__test.hostSpawns ?? 0) + 1;
+        process.write = async text => {
+          for (const line of text.split('\\n').filter(Boolean)) {
+            const [id, name] = line.split(' ');
+            void (async () => {
+              let reply;
+              try {
+                const result = await shellExec(program, ['-NoProfile', '-NonInteractive', '-Command', hostQueries[name]]);
+                reply = result.code === 0 ? { id: Number(id), ok: true, data: result.stdout ?? '' }
+                  : { id: Number(id), ok: false, error: result.stderr ?? 'Query failed' };
+              } catch (error) {
+                reply = { id: Number(id), ok: false, error: error.message };
+              }
+              if (!process.done) handlers.stdout(JSON.stringify(reply));
+            })();
+          }
+        };
+        setTimeout(() => { if (!process.done) handlers.stdout('{"ready":true}'); }, 0);
+        return result;
+      }
+      window.__test.oneShotSpawns = (window.__test.oneShotSpawns ?? 0) + 1;
       setTimeout(async () => {
         if (window.__test.holdNetworkStats && args[3]?.includes('GetIPv4Statistics')) return;
         if (window.__test.holdBatteryCapacity && args[3]?.includes('BatteryFullChargedCapacity')) return;
@@ -143,12 +187,7 @@ const mocks = `
           process.finish({ code: 1, success: false, signal: null });
         }
       }, 0);
-      return {
-        processId: pid,
-        onStdout: callback => { handlers.stdout = callback; },
-        onStderr: callback => { handlers.stderr = callback; },
-        onExit: callback => { handlers.exit = callback; },
-      };
+      return result;
     }
     if (program !== 'explorer.exe' || args.length !== 1 || args[0] !== 'ms-availablenetworks:') {
       throw new Error('Unexpected shell spawn: ' + program + ' ' + args.join(' '));
@@ -454,6 +493,10 @@ test('real Edge renders bar and all popup controls using mocked native APIs', { 
       assert.equal(result.bg, 'rgb(30, 30, 46)');
       assert.deepEqual(result.calls.filter(call => call[0] === 'wm'), [['wm', 'focus --workspace 2']]);
       assert.equal(result.oldStats, false);
+      await evaluate('new Promise(resolve => setTimeout(resolve, 100))');
+      const processes = await evaluate('({ host: window.__test.hostSpawns, oneShot: window.__test.oneShotSpawns ?? 0 })');
+      assert.equal(processes.oneShot, 0, 'Bar status polling must not spawn one-shot PowerShell processes');
+      assert(processes.host >= 1 && processes.host <= 3, `Unexpected persistent host count: ${processes.host}`);
     });
     await t.test('Awake is hover-only left of the fixed clock, toggles colors and handles failures', async () => {
       await load('bar');

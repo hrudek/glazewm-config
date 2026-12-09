@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { startBluetoothBackground, bluetoothBackgroundPermission } from '../widgets/shared/bluetooth-background.mjs';
+import { startBluetoothBackground } from '../widgets/shared/bluetooth-background.mjs';
+import { bluetoothHost } from '../widgets/shared/status-hosts.mjs';
 import { bluetoothArgs, bluetoothCacheKey, cachedBluetoothSnapshot, cacheBluetoothSnapshot } from '../widgets/shared/bluetooth-model.mjs';
 import { testLocks } from './locks.mjs';
 
@@ -15,14 +16,19 @@ const snapshot = { available: true, enabled: true, devices: [
 ] };
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
-test('Bluetooth background permission permits status only and is installed on the bar', async () => {
-  const regex = new RegExp(bluetoothBackgroundPermission.argsRegex);
-  assert(regex.test(bluetoothArgs('status').join(' ')));
-  for (const action of ['scan', 'on', 'off', 'pair', 'connect', 'disconnect', 'forget']) {
-    assert(!regex.test(bluetoothArgs(action, 'id').join(' ')), action);
-  }
+test('Bluetooth background status uses only the persistent status host on the bar', async () => {
+  assert.deepEqual(bluetoothHost.queries.map(query => [query.name, query.args]), [['bluetooth', bluetoothArgs('status')]]);
+  const script = bluetoothHost.args[3];
+  assert(script.includes('[BluetoothMenu]::Read($false)'));
+  for (const call of ['::Read($true)', '[BluetoothMenu]::Power(', '[BluetoothMenu]::Act(']) assert(!script.includes(call), call);
   const pack = JSON.parse(await readFile(new URL('../zpack.json', import.meta.url), 'utf8'));
-  assert(pack.widgets.find(w => w.name === 'bar').privileges.shellCommands.some(p => p.argsRegex === bluetoothBackgroundPermission.argsRegex));
+  const bar = pack.widgets.find(w => w.name === 'bar').privileges.shellCommands;
+  assert(bar.some(p => p.argsRegex === bluetoothHost.permission.argsRegex));
+  // No one-shot Bluetooth process, not even status, can be spawned by the bar.
+  for (const action of ['status', 'scan', 'on', 'off', 'pair', 'connect', 'disconnect', 'forget']) {
+    const args = bluetoothArgs(action, 'id').join(' ');
+    assert(!bar.some(p => new RegExp(p.argsRegex).test(args)), action);
+  }
 });
 
 test('Bluetooth polls known status immediately and every 30 seconds with one monitor owner', async () => {

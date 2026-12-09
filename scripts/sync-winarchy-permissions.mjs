@@ -1,31 +1,32 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { outputDeviceArgsRegex, inputDeviceArgsRegex } from '../zebar/winarchy/widgets/shared/audio-model.mjs';
-import { powerStatusArgs, batteryCapacityArgsRegex } from '../zebar/winarchy/widgets/shared/battery-model.mjs';
+import { batteryCapacityArgsRegex } from '../zebar/winarchy/widgets/shared/battery-model.mjs';
 import { bluetoothArgsRegex, bluetoothSettingsPermission } from '../zebar/winarchy/widgets/shared/bluetooth-model.mjs';
-import { bluetoothBackgroundPermission } from '../zebar/winarchy/widgets/shared/bluetooth-background.mjs';
 import { globalProtectArgsRegex } from '../zebar/winarchy/widgets/shared/globalprotect-model.mjs';
-import { networkBackgroundPermissions } from '../zebar/winarchy/widgets/shared/network-background.mjs';
 import { networkStatsArgsRegex } from '../zebar/winarchy/widgets/shared/network-stats.mjs';
 import { outsideClickArgsRegex } from '../zebar/winarchy/widgets/shared/popup-dismissal.mjs';
 import { wifiSettingsPermission } from '../zebar/winarchy/widgets/shared/wifi-settings.mjs';
 import { awakePermissions } from '../zebar/winarchy/widgets/shared/awake-model.mjs';
 import { dndPermissions } from '../zebar/winarchy/widgets/shared/dnd-model.mjs';
 import { nightLightPermissions } from '../zebar/winarchy/widgets/shared/night-light-model.mjs';
+import { statusHostPermissions } from '../zebar/winarchy/widgets/shared/status-hosts.mjs';
 
 const flags = process.argv.slice(2);
 if (flags.some(flag => flag !== '--check') || flags.length > 1) {
   throw new Error('Usage: node scripts\\sync-winarchy-permissions.mjs [--check]');
 }
 const powershell = argsRegex => ({ program: 'powershell.exe', argsRegex });
+// The bar reads status only through its persistent hosts; toggles stay one-shot.
+const [, awakeToggle] = awakePermissions;
+const [, dndToggle] = dndPermissions;
+const [, nightLightToggle] = nightLightPermissions;
 const permissions = {
   bar: [
-    powershell('^' + powerStatusArgs.join(' ').replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$'),
     powershell(outsideClickArgsRegex()),
-    ...networkBackgroundPermissions,
-    bluetoothBackgroundPermission,
-    ...awakePermissions,
-    ...dndPermissions,
-    ...nightLightPermissions,
+    ...statusHostPermissions,
+    awakeToggle,
+    dndToggle,
+    nightLightToggle,
   ],
   popup: [
     powershell(outputDeviceArgsRegex()),

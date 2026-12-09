@@ -6,7 +6,8 @@ import { startNetworkBackground } from '../shared/network-background.mjs';
 import { startBluetoothBackground } from '../shared/bluetooth-background.mjs';
 import { createAudioOwner } from '../shared/audio-bridge.mjs';
 import { readSnapshot, vpnSnapshotValid } from '../shared/snapshot-cache.mjs';
-import { shellQuery } from '../shared/native-query.mjs';
+import { createNativePowerShellHost } from '../shared/native-query.mjs';
+import { statusHost, networkHost, bluetoothHost, startStatusHost } from '../shared/status-hosts.mjs';
 import { queryAwake, toggleAwake } from '../shared/awake-model.mjs';
 import { queryDnd, toggleDnd } from '../shared/dnd-model.mjs';
 import { queryNightLight, toggleNightLight } from '../shared/night-light-model.mjs';
@@ -54,13 +55,17 @@ function reportPopupError(error) {
 }
 popupErrorEl.addEventListener('click', () => { popupErrorEl.hidden = true; });
 trackBarHover();
+// Status polls are served by persistent PowerShell hosts instead of one new
+// process per poll. Toggles remain one-shot zebar.shellExec actions.
+const statusHosts = [statusHost, networkHost, bluetoothHost].map(spec => startStatusHost(spec, createNativePowerShellHost));
+const [statusExec, networkExec, bluetoothExec] = statusHosts.map(host => host.exec);
 const toggleOptions = {
   setTitle, reportError: reportPopupError,
   clearError: () => { popupErrorEl.hidden = true; },
 };
 const awakeControl = attachBarToggle(document.getElementById('awake-trigger'), {
   ...toggleOptions,
-  query: () => queryAwake(shellQuery),
+  query: () => queryAwake(statusExec),
   toggle: () => toggleAwake(zebar.shellExec),
   label: state => !state ? 'PowerToys Awake -- status unavailable'
     : !state.available ? 'Enable Awake in PowerToys Settings first'
@@ -69,7 +74,7 @@ const awakeControl = attachBarToggle(document.getElementById('awake-trigger'), {
 });
 const dndControl = attachBarToggle(document.getElementById('dnd-trigger'), {
   ...toggleOptions,
-  query: () => queryDnd(shellQuery),
+  query: () => queryDnd(statusExec),
   toggle: () => toggleDnd(zebar.shellExec),
   label: state => !state ? 'Windows Do not disturb -- status unavailable'
     : state.enabled ? 'Windows Do not disturb -- on. Allow notifications'
@@ -77,7 +82,7 @@ const dndControl = attachBarToggle(document.getElementById('dnd-trigger'), {
 });
 const nightLightControl = attachBarToggle(document.getElementById('night-light-trigger'), {
   ...toggleOptions,
-  query: () => queryNightLight(shellQuery),
+  query: () => queryNightLight(statusExec),
   toggle: () => toggleNightLight(zebar.shellExec),
   label: state => !state ? 'Windows Night light -- status unavailable'
     : !state.available ? 'Windows Night light -- unavailable. Check Windows display settings'
@@ -121,9 +126,9 @@ window.addEventListener('storage', event => {
     if (vpn) renderVpn(vpn);
   }
 });
-const stopNetworkBackground = startNetworkBackground(shellQuery, () => providers.outputMap.network, { onVpn: renderVpn });
+const stopNetworkBackground = startNetworkBackground(networkExec, () => providers.outputMap.network, { onVpn: renderVpn });
 window.addEventListener('pagehide', stopNetworkBackground, { once: true });
-const stopBluetoothBackground = startBluetoothBackground(shellQuery);
+const stopBluetoothBackground = startBluetoothBackground(bluetoothExec);
 window.addEventListener('pagehide', stopBluetoothBackground, { once: true });
 const timeEl = document.getElementById('time');
 const workspacesEl = document.getElementById('workspaces');
@@ -139,7 +144,7 @@ async function refreshPower() {
   let status;
   let failure;
   try {
-    status = await queryPowerStatus(shellQuery);
+    status = await queryPowerStatus(statusExec);
   } catch (error) {
     failure = error.message ?? String(error);
     console.error('Power status:', error);
@@ -232,3 +237,6 @@ workspacesEl.addEventListener('click', event => {
   const name = event.target.closest('.workspace')?.dataset.name;
   if (name && glazewm) glazewm.runCommand(`focus --workspace ${name}`);
 });
+// Registered last: pollers and toggles stop first, so closing the hosts cannot
+// make them clear shared caches or report errors during teardown.
+window.addEventListener('pagehide', () => { for (const host of statusHosts) host.close(); }, { once: true });

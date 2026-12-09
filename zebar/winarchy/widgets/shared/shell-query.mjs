@@ -100,6 +100,8 @@ export async function spawnShellQuery(invoke, listen, program, args) {
     onStdout: callback => subscribe('stdout', callback),
     onStderr: callback => subscribe('stderr', callback),
     onExit: callback => subscribe('terminated', callback),
+    // Zebar 3.3.1's shellWrite wrapper also sends processId; the native command requires pid.
+    write: buffer => invoke('shell_write', { pid, buffer }),
     async kill() {
       await invoke('shell_kill', { pid });
       dispose();

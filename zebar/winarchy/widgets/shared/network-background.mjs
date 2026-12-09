@@ -1,14 +1,10 @@
 import { networkConnection, ipv4, linkRate } from './network-model.mjs';
-import { networkStatsCommand, networkStatsArgsRegex, networkMetrics, selectNetworkStats } from './network-stats.mjs';
-import { executeGlobalProtect, globalProtectArgs } from './globalprotect-model.mjs';
+import { networkStatsCommand, networkMetrics, selectNetworkStats } from './network-stats.mjs';
+import { executeGlobalProtect } from './globalprotect-model.mjs';
 import { readSnapshot, writeSnapshot, clearSnapshot, withPollingLease, releasePollingLease } from './snapshot-cache.mjs';
 
-const exactPermission = args => '^' + args.join(' ').replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$';
-// The bar can read status only. VPN actions remain popup-only.
-export const networkBackgroundPermissions = [
-  { program: 'powershell.exe', argsRegex: networkStatsArgsRegex },
-  { program: 'powershell.exe', argsRegex: exactPermission(globalProtectArgs('status')) },
-];
+// The bar reads status only, through its persistent network status host
+// (see status-hosts.mjs). VPN actions remain popup-only.
 
 export function readBackgroundSnapshot(key, validate, storage, now = Date.now()) {
   const lease = readSnapshot('winarchy.network.poller.v1', value => value && typeof value.owner === 'string' && Number.isFinite(value.until), storage, now);

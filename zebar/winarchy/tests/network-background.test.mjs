@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { startNetworkBackground, readBackgroundSnapshot, networkBackgroundPermissions } from '../widgets/shared/network-background.mjs';
+import { startNetworkBackground, readBackgroundSnapshot } from '../widgets/shared/network-background.mjs';
+import { networkHost } from '../widgets/shared/status-hosts.mjs';
+import { networkStatsCommand } from '../widgets/shared/network-stats.mjs';
 import { readSnapshot, trafficSnapshotValid, vpnSnapshotValid } from '../widgets/shared/snapshot-cache.mjs';
 import { globalProtectArgs } from '../widgets/shared/globalprotect-model.mjs';
 import { testLocks } from './locks.mjs';
@@ -54,11 +56,17 @@ test('multiple monitor bars elect one poller and a remaining bar can take over',
 test('background permissions allow only exact read queries, never radio or VPN actions', async () => {
   const pack = JSON.parse(await readFile(new URL('../zpack.json', import.meta.url)));
   const permissions = pack.widgets.find(w => w.name === 'bar').privileges.shellCommands;
-  for (const expected of networkBackgroundPermissions) {
-    assert.deepEqual(permissions.find(permission => permission.argsRegex === expected.argsRegex), expected);
+  assert.deepEqual(permissions.find(permission => permission.argsRegex === networkHost.permission.argsRegex), networkHost.permission);
+  assert.deepEqual(networkHost.queries.map(query => [query.name, query.args]), [
+    ['network-stats', ['-NoProfile', '-NonInteractive', '-Command', networkStatsCommand]],
+    ['globalprotect', globalProtectArgs('status')],
+  ]);
+  // The host contains only the read-only status block, never the button automation.
+  assert(!networkHost.args[3].includes('GlobalProtectButton'));
+  assert(!networkHost.args[3].includes('Start-Process'));
+  assert(!/\bexit\b/.test(networkHost.args[3].split('$winarchyInput =')[0]), 'Query code must not exit the host.');
+  for (const action of ['status', 'connect', 'disconnect', 'open', 'hide']) {
+    const args = globalProtectArgs(action).join(' ');
+    assert(!permissions.some(permission => new RegExp(permission.argsRegex).test(args)), action);
   }
-  assert.equal(networkBackgroundPermissions.length, 2);
-  const vpn = new RegExp(networkBackgroundPermissions[1].argsRegex);
-  assert(vpn.test(globalProtectArgs('status').join(' ')));
-  assert(!vpn.test(globalProtectArgs('connect').join(' ')));
 });

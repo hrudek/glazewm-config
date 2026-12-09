@@ -87,6 +87,34 @@ formats/fields are rejected without writing, and failures use the bar error
 indicator. Monitor-bar clicks are serialized with a native mutex; a changed
 snapshot is not overwritten. Restart Zebar to load the exact shell permissions.
 
+## Persistent status hosts
+
+The bar no longer starts a new `powershell.exe` for each status poll. Each
+monitor bar keeps one long-lived PowerShell status host for Awake, Do not
+disturb, Night light and power status. The bar holding the polling lease
+starts two more hosts on first use: one for network statistics and
+GlobalProtect status, and one for Bluetooth status. Bluetooth has its own host
+so that its slow WinRT reads cannot delay or restart network status. Before a
+host reports ready it compiles its `Add-Type`/C# helpers once. After that, the
+bar writes `<id> <query>` lines to its stdin. The host answers with one JSON
+line per request, using the same id. stdin can only pick a fixed query by
+name. The full host script, including every status script, is the exact
+`zpack.json` allowlist entry, and stdin is never evaluated as code. Each host
+script is generated from the same model scripts as the one-shot commands.
+
+Requests are serialized, with a bounded queue and one entry per query, and
+keep their existing 15/20-second deadlines. A timed-out query kills its host.
+A host that fails to start, exits unexpectedly or cannot be stopped is
+restarted only when the next poll needs it, with a backoff of 30 s, 60 s,
+2 min and then 5 min. The affected icons show their unavailable state
+meanwhile; there is no fallback to spawning per poll. No replacement starts
+until the old process is confirmed stopped. Hosts exit on their own after two
+minutes without requests or when Zebar closes their stdin, so widget reloads
+and Zebar crashes cannot leave orphans behind. A host is also recycled after
+10,000 requests. Toggles and all popup actions/queries keep their existing
+one-shot commands. Regenerate permissions after changing a status script, and
+restart Zebar to load the host permissions.
+
 ## Reusable popups
 
 Restart Zebar after updating. Bar startup preloads one native popup WebView and all its modules in the background. It starts as a transparent, nonfocused 1px surface outside the entire virtual desktop, then hides itself without rendering providers or waiting for animation frames. All monitor bars share one startup lock and cache, so they do not create duplicate windows. Once startup finishes, even the first click reuses the loaded WebView. A click during startup waits for completion; if prewarming fails, a real click retries normally.
@@ -114,8 +142,9 @@ The Display popup is a minimal, read-only panel matching the other Omarchy-style
 
 The compact battery popup shows charge, a charge bar, full-charge capacity (Wh), cycles, time to full and charging/discharging watts. Missing firmware data is shown as `—`. Capacity is queried once per opening with a read-only Windows CIM command; the other values come from Zebar. System/drive details, health and session actions are removed. Power-profile controls are intentionally omitted because Windows power modes are not uniformly available through simple power-plan commands. Restart Zebar to load the added capacity-query permission.
 
-Both the bar's power-status read and the popup's capacity read use the bounded
-read-only query executor. A stalled read is terminated after 15 seconds; reopening
+The bar's power-status read goes through its persistent status host (see
+below). The popup's capacity read uses the bounded read-only query executor.
+Both reads fail after 15 seconds; reopening
 the popup cannot start a duplicate capacity process while its previous read is
 still active. A successful `null` firmware result remains unavailable (`—`).
 Execution failures, timeouts and malformed responses are reported instead of
@@ -138,7 +167,8 @@ The Network popup shows the actual Wi-Fi SSID and the same compact two-column ov
 Status is polled every second while the popup is open (every 30 seconds by the background bar) from the PANGP/GlobalProtect adapter (up, with a non-link-local IPv4 address), independently of the default route, so split tunnels are included. This is an adapter-level indication, not an internet or gateway reachability test.
 
 Network statistics and GlobalProtect status queries have a 15-second deadline;
-Bluetooth status and discovery queries have a 20-second deadline. These
+Bluetooth status and discovery queries have a 20-second deadline. The bar's
+background reads run in its persistent hosts (see below). The popup's
 read-only queries use spawned processes so timeout can terminate the exact
 process through Zebar's native API. A replacement of the same query is blocked
 until native exit is observed or the native kill request succeeds. A failed kill
